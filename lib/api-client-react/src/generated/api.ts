@@ -28,6 +28,7 @@ import type {
   DashboardSummary,
   DepartmentPrintConfig,
   DepartmentPrintConfigInput,
+  DirectPrintInput,
   GetOrdersParams,
   GetPrintLogsParams,
   GetProductsParams,
@@ -39,6 +40,7 @@ import type {
   OrderInput,
   PrintLog,
   PrintLogInput,
+  PrintReceiptDirect200,
   Product,
   ProductInput,
   ReceiptCopyConfig,
@@ -3101,6 +3103,153 @@ export const useCreatePrintLog = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreatePrintLogMutationOptions(options));
+    }
+
+export const getGetPrintersListUrl = () => {
+
+
+
+
+  return `/api/printers/list`
+}
+
+/**
+ * @summary List available system printers
+ */
+export const getPrintersList = async ( options?: RequestInit): Promise<string[]> => {
+
+  return customFetch<string[]>(getGetPrintersListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPrintersListQueryKey = () => {
+    return [
+    `/api/printers/list`
+    ] as const;
+    }
+
+
+export const getGetPrintersListQueryOptions = <TData = Awaited<ReturnType<typeof getPrintersList>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPrintersList>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPrintersListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPrintersList>>> = ({ signal }) => getPrintersList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPrintersList>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPrintersListQueryResult = NonNullable<Awaited<ReturnType<typeof getPrintersList>>>
+export type GetPrintersListQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List available system printers
+ */
+
+export function useGetPrintersList<TData = Awaited<ReturnType<typeof getPrintersList>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPrintersList>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPrintersListQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPrintReceiptDirectUrl = () => {
+
+
+
+
+  return `/api/printers/print`
+}
+
+/**
+ * @summary Print receipt directly to a named printer
+ */
+export const printReceiptDirect = async (directPrintInput: DirectPrintInput, options?: RequestInit): Promise<PrintReceiptDirect200> => {
+
+  return customFetch<PrintReceiptDirect200>(getPrintReceiptDirectUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(directPrintInput)
+  }
+);}
+
+
+
+
+export const getPrintReceiptDirectMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof printReceiptDirect>>, TError,{data: BodyType<DirectPrintInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof printReceiptDirect>>, TError,{data: BodyType<DirectPrintInput>}, TContext> => {
+
+const mutationKey = ['printReceiptDirect'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof printReceiptDirect>>, {data: BodyType<DirectPrintInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  printReceiptDirect(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrintReceiptDirectMutationResult = NonNullable<Awaited<ReturnType<typeof printReceiptDirect>>>
+    export type PrintReceiptDirectMutationBody = BodyType<DirectPrintInput>
+    export type PrintReceiptDirectMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Print receipt directly to a named printer
+ */
+export const usePrintReceiptDirect = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof printReceiptDirect>>, TError,{data: BodyType<DirectPrintInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof printReceiptDirect>>,
+        TError,
+        {data: BodyType<DirectPrintInput>},
+        TContext
+      > => {
+      return useMutation(getPrintReceiptDirectMutationOptions(options));
     }
 
 export const getGetReprintCountUrl = (orderId: number,) => {

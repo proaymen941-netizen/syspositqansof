@@ -19,6 +19,7 @@ tags:
   - name: reports
   - name: printConfig
   - name: printLog
+  - name: printers
 
 paths:
   /healthz:
@@ -754,6 +755,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/PrintLog"
 
+  /printers/list:
+    get:
+      operationId: getPrintersList
+      tags: [printers]
+      summary: List available system printers
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /printers/print:
+    post:
+      operationId: printReceiptDirect
+      tags: [printers]
+      summary: Print receipt directly to a named printer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectPrintInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+
   /print-log/reprint-count/{orderId}:
     get:
       operationId: getReprintCount
@@ -1303,6 +1344,17 @@ components:
         reprintReason:
           type: ["string", "null"]
         reprintCount:
+          type: integer
+
+    DirectPrintInput:
+      type: object
+      required: [content]
+      properties:
+        printerName:
+          type: ["string", "null"]
+        content:
+          type: string
+        copies:
           type: integer
 
     PrintLogInput:

@@ -836,6 +836,28 @@ export const CreatePrintLogResponse = zod.object({
 
 
 /**
+ * @summary List available system printers
+ */
+export const GetPrintersListResponseItem = zod.string()
+export const GetPrintersListResponse = zod.array(GetPrintersListResponseItem)
+
+
+/**
+ * @summary Print receipt directly to a named printer
+ */
+export const PrintReceiptDirectBody = zod.object({
+  "printerName": zod.string().nullish(),
+  "content": zod.string(),
+  "copies": zod.number().optional()
+})
+
+export const PrintReceiptDirectResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
  * @summary Get reprint count for an order
  */
 export const GetReprintCountParams = zod.object({

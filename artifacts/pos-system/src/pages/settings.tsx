@@ -4,7 +4,7 @@ import {
   useGetSettings, useUpdateSettings, getGetSettingsQueryKey,
   useGetReceiptCopyConfigs, useUpdateReceiptCopyConfig, useCreateReceiptCopyConfig, useDeleteReceiptCopyConfig, getGetReceiptCopyConfigsQueryKey,
   useGetDepartmentPrintConfigs, useUpdateDepartmentPrintConfig, useCreateDepartmentPrintConfig, useDeleteDepartmentPrintConfig, getGetDepartmentPrintConfigsQueryKey,
-  useGetCategories,
+  useGetCategories, useGetPrintersList,
 } from "@workspace/api-client-react";
 import type { SettingsInput, ReceiptCopyConfig, DepartmentPrintConfig } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -464,6 +464,7 @@ function MasterCopiesTab({
 function DepartmentsTab() {
   const { data: depts = [], isLoading } = useGetDepartmentPrintConfigs();
   const { data: categories = [] } = useGetCategories();
+  const { data: systemPrinters = [] } = useGetPrintersList();
   const updateDept = useUpdateDepartmentPrintConfig();
   const createDept = useCreateDepartmentPrintConfig();
   const deleteDept = useDeleteDepartmentPrintConfig();
@@ -565,8 +566,25 @@ function DepartmentsTab() {
         </Select>
       </div>
       <div className="space-y-1">
-        <label className="text-sm font-medium">اسم الطابعة</label>
-        <Input value={form.printerName} onChange={e => onChange({ ...form, printerName: e.target.value })} placeholder="مثال: Kitchen Printer" dir="ltr" />
+        <label className="text-sm font-medium">الطابعة</label>
+        {systemPrinters.length > 0 ? (
+          <Select value={form.printerName || "__none__"} onValueChange={v => onChange({ ...form, printerName: v === "__none__" ? "" : v })}>
+            <SelectTrigger dir="ltr">
+              <SelectValue placeholder="اختر طابعة" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">بدون طابعة</SelectItem>
+              {systemPrinters.map((p: string) => (
+                <SelectItem key={p} value={p}>{p}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <div className="space-y-1">
+            <Input value={form.printerName} onChange={e => onChange({ ...form, printerName: e.target.value })} placeholder="اسم الطابعة أو عنوان IP (مثال: 192.168.1.100)" dir="ltr" />
+            <p className="text-xs text-muted-foreground">لم يتم اكتشاف طابعات. أدخل اسم الطابعة يدوياً أو عنوان IP الشبكي</p>
+          </div>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

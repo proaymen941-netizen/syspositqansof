@@ -393,6 +393,13 @@ export interface PrintLog {
   reprintCount: number;
 }
 
+export interface DirectPrintInput {
+  /** @nullable */
+  printerName?: string | null;
+  content: string;
+  copies?: number;
+}
+
 export type PrintLogInputStatus = typeof PrintLogInputStatus[keyof typeof PrintLogInputStatus];
 
 
@@ -456,6 +463,11 @@ export type GetPrintLogsParams = {
 orderId?: number;
 startDate?: string;
 endDate?: string;
+};
+
+export type PrintReceiptDirect200 = {
+  ok: boolean;
+  message?: string;
 };
 
 export type GetReprintCount200 = {

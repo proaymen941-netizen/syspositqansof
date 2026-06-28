@@ -11,6 +11,7 @@ import settingsRouter from "./settings";
 import reportsRouter from "./reports";
 import printConfigRouter from "./print-config";
 import printLogRouter from "./print-log";
+import printersRouter from "./printers";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(settingsRouter);
 router.use(reportsRouter);
 router.use(printConfigRouter);
 router.use(printLogRouter);
+router.use(printersRouter);
 
 export default router;

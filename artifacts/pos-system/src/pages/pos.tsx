@@ -3,6 +3,7 @@ import { PosLayout } from "@/components/pos-layout";
 import {
   useGetProducts, useGetCategories, useCreateOrder, useGetSettings,
   useGetReceiptCopyConfigs, useGetDepartmentPrintConfigs, useCreatePrintLog,
+  usePrintReceiptDirect,
 } from "@workspace/api-client-react";
 import type { Product, OrderItemInput, Order } from "@workspace/api-client-react";
 import { useAuth } from "@/components/auth-provider";
@@ -11,10 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Minus, Printer, ShoppingCart, ChevronDown } from "lucide-react";
+import { Trash2, Plus, Minus, Printer, ShoppingCart, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ReceiptPreview, ReceiptPrintArea } from "@/components/receipt";
 
 type CartItem = {
   product: Product;
@@ -29,6 +30,70 @@ const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   "delivery": "توصيل",
 };
 
+function generateReceiptText(order: Order, settings: any, cashierName: string): string {
+  const lines: string[] = [];
+  const w = 40;
+  const center = (s: string) => s.padStart(Math.floor((w + s.length) / 2)).padEnd(w);
+  const line = (ch = "-") => ch.repeat(w);
+
+  lines.push(center(settings?.businessName ?? "المطعم"));
+  if (settings?.address) lines.push(center(settings.address));
+  lines.push(line("."));
+  lines.push(center("فاتورة خاصة بالزبون"));
+  lines.push(center(order.invoiceNumber));
+  lines.push(line("."));
+  const d = new Date(order.createdAt);
+  const dateStr = `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+  const timeStr = `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+  lines.push(`${dateStr}  ${timeStr}`);
+  if (order.tableNumber) lines.push(`الطاولة: ${order.tableNumber}`);
+  lines.push(line("-"));
+  lines.push(`${"الصنف".padEnd(20)}${"الكمية".padStart(5)}${"السعر".padStart(10)}`);
+  lines.push(line("-"));
+  for (const item of order.items ?? []) {
+    const name = item.productName.substring(0, 18).padEnd(20);
+    const qty = String(item.quantity).padStart(5);
+    const price = String(item.unitPrice.toLocaleString()).padStart(10);
+    lines.push(`${name}${qty}${price}`);
+  }
+  lines.push(line("="));
+  lines.push(`الإجمالي: ${order.total.toFixed(2)} ${settings?.currency ?? "ريال"}`.padStart(w));
+  lines.push("");
+  if (cashierName) lines.push(center(`اسم الكاشير: ${cashierName}`));
+  if (order.note) lines.push(`ملاحظات: ${order.note}`);
+  lines.push("");
+  lines.push(center("الطلب لا يمكن استرجاعه أو إلغاؤه"));
+  if (settings?.phone) lines.push(center(`أرقام التواصل: ${settings.phone}`));
+  lines.push("\n\n\n");
+  return lines.join("\n");
+}
+
+function generateDeptReceiptText(order: Order, dept: any, items: any[], settings: any): string {
+  const lines: string[] = [];
+  const w = 32;
+  const center = (s: string) => s.padStart(Math.floor((w + s.length) / 2)).padEnd(w);
+  const line = (ch = "-") => ch.repeat(w);
+
+  lines.push(center(settings?.businessName ?? "المطعم"));
+  lines.push(center(`قسم: ${dept.categoryName}`));
+  lines.push(line("."));
+  lines.push(center("فاتورة قسم"));
+  lines.push(center(order.invoiceNumber));
+  lines.push(line("-"));
+  const d = new Date(order.createdAt);
+  const dateStr = `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+  lines.push(`${dateStr}`);
+  if (order.tableNumber) lines.push(`الطاولة: ${order.tableNumber}`);
+  lines.push(line("="));
+  for (const item of items) {
+    lines.push(`${item.productName.substring(0, 20).padEnd(22)}  x${item.quantity}`);
+  }
+  lines.push(line("="));
+  if (order.note) lines.push(`ملاحظات: ${order.note}`);
+  lines.push("\n\n\n");
+  return lines.join("\n");
+}
+
 export default function Pos() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -39,6 +104,7 @@ export default function Pos() {
   const { data: deptConfigs = [] } = useGetDepartmentPrintConfigs();
   const createOrderMutation = useCreateOrder();
   const createPrintLog = useCreatePrintLog();
+  const printReceiptDirect = usePrintReceiptDirect();
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
@@ -112,28 +178,23 @@ export default function Pos() {
     setShowPayDialog(true);
   };
 
-  // Log a print operation to server
-  const logPrint = (order: Order, receiptType: string, deptName?: string, printerName?: string, copies?: number) => {
-    createPrintLog.mutate({
-      data: {
-        orderId: order.id,
-        invoiceNumber: order.invoiceNumber,
-        receiptType,
-        departmentName: deptName ?? null,
-        printerName: printerName ?? null,
-        copies: copies ?? 1,
-        status: "success",
-        reprintCount: 0,
-      }
-    });
+  const getDeptGroups = (order: Order) => {
+    const enabledDepts = deptConfigs.filter(d => d.enabled).sort((a, b) => a.printOrder - b.printOrder);
+    return enabledDepts.map(dept => {
+      const items = order.items?.filter(item => item.categoryId === dept.categoryId) ?? [];
+      return { dept, items };
+    }).filter(g => g.items.length > 0);
   };
 
-  // Trigger browser print for a given receipt type
-  const triggerPrint = (order: Order, isReprint = false, reprintReasonText?: string) => {
+  const triggerBrowserPrint = () => {
+    window.print();
+  };
+
+  const triggerDirectPrint = async (order: Order, isReprint = false, reprintReasonText?: string) => {
     const enabledCopies = receiptCopies.filter(c => c.enabled);
     const copiesCount = settings?.masterCopiesCount ?? 2;
+    const cashierName = user?.name ?? "";
 
-    // Log master receipts
     for (let i = 0; i < copiesCount; i++) {
       const copyLabel = enabledCopies[i]?.label ?? `نسخة ${i + 1}`;
       createPrintLog.mutate({
@@ -151,14 +212,13 @@ export default function Pos() {
       });
     }
 
-    // Log department receipts
-    const enabledDepts = deptConfigs
-      .filter(d => d.enabled)
-      .sort((a, b) => a.printOrder - b.printOrder);
+    const enabledDepts = deptConfigs.filter(d => d.enabled).sort((a, b) => a.printOrder - b.printOrder);
+    const deptGroups = getDeptGroups(order);
 
     for (const dept of enabledDepts) {
-      const deptItems = order.items?.filter(item => item.categoryId === dept.categoryId);
-      if (!deptItems?.length) continue;
+      const deptItems = order.items?.filter(item => item.categoryId === dept.categoryId) ?? [];
+      if (!deptItems.length) continue;
+
       createPrintLog.mutate({
         data: {
           orderId: order.id,
@@ -171,9 +231,27 @@ export default function Pos() {
           reprintCount: 0,
         }
       });
+
+      if (dept.printerName) {
+        const content = generateDeptReceiptText(order, dept, deptItems, settings);
+        printReceiptDirect.mutate({
+          data: { printerName: dept.printerName, content, copies: dept.copies }
+        }, {
+          onSuccess: (res) => {
+            if (!res.ok) {
+              toast({ variant: "destructive", title: `فشل طباعة قسم ${dept.categoryName}: ${res.message ?? ""}` });
+            }
+          }
+        });
+      }
     }
 
-    window.print();
+    const hasDeptDirectPrint = deptGroups.some(g => g.dept.printerName);
+    if (!hasDeptDirectPrint || copiesCount > 0) {
+      setTimeout(() => triggerBrowserPrint(), 300);
+    } else {
+      setTimeout(() => triggerBrowserPrint(), 300);
+    }
   };
 
   const confirmPay = () => {
@@ -209,10 +287,9 @@ export default function Pos() {
         setNote("");
         setTableNumber("");
 
-        // Auto-print if triggered after payment
         if (autoPrintTrigger === "after_payment") {
           setShowReceipt(true);
-          setTimeout(() => triggerPrint(order), 500);
+          setTimeout(() => triggerDirectPrint(order), 600);
         } else {
           setShowReceipt(true);
         }
@@ -229,40 +306,45 @@ export default function Pos() {
     if (maxReprint > 0) {
       setShowReprintDialog(true);
     } else {
-      triggerPrint(lastOrder, true);
+      triggerDirectPrint(lastOrder, true);
     }
   };
 
   const confirmReprint = () => {
     if (!lastOrder) return;
-    triggerPrint(lastOrder, true, reprintReason);
+    triggerDirectPrint(lastOrder, true, reprintReason);
     setShowReprintDialog(false);
     setReprintReason("");
   };
 
   const change = parseFloat(cashGiven) - total;
 
-  // Group order items by department for department receipts view
-  const getDeptGroups = (order: Order | null) => {
-    if (!order) return [];
-    const enabledDepts = deptConfigs.filter(d => d.enabled).sort((a, b) => a.printOrder - b.printOrder);
-    return enabledDepts.map(dept => {
-      const items = order.items?.filter(item => item.categoryId === dept.categoryId) ?? [];
-      return { dept, items };
-    }).filter(g => g.items.length > 0);
-  };
-
   const enabledCopies = receiptCopies.filter(c => c.enabled);
   const masterCopiesCount = settings?.masterCopiesCount ?? 2;
-  const deptGroups = getDeptGroups(lastOrder);
+  const deptGroups = lastOrder ? getDeptGroups(lastOrder) : [];
+  const copyLabels = Array.from({ length: masterCopiesCount }, (_, i) => enabledCopies[i]?.label ?? `نسخة ${i + 1}`);
 
   return (
     <PosLayout>
+      {/* Hidden print area rendered outside dialog */}
+      {lastOrder && (
+        <div className="hidden-print-container">
+          <ReceiptPrintArea
+            order={lastOrder}
+            settings={settings ?? undefined}
+            cashierName={user?.name}
+            masterCopiesCount={masterCopiesCount}
+            copyLabels={copyLabels}
+            deptGroups={deptGroups}
+          />
+        </div>
+      )}
+
       <div className="flex w-full h-full overflow-hidden" dir="rtl">
-        {/* Right: Products */}
-        <div className="flex-1 flex flex-col overflow-hidden border-l border-border">
-          {/* Controls bar */}
-          <div className="p-3 bg-card border-b border-border flex gap-3 items-center flex-wrap">
+        {/* RIGHT: Products panel */}
+        <div className="flex-1 flex flex-col overflow-hidden">
+          {/* Top bar */}
+          <div className="h-12 bg-white border-b border-slate-200 flex items-center gap-2 px-3">
             <Input
               ref={numberInputRef}
               type="number"
@@ -270,181 +352,203 @@ export default function Pos() {
               value={numberInput}
               onChange={e => setNumberInput(e.target.value)}
               onKeyDown={handleNumberInput}
-              className="w-44 text-center font-bold"
+              className="w-36 h-8 text-sm text-center font-bold"
               dir="ltr"
             />
-            {/* Order type selector */}
-            <div className="flex rounded-md border border-border overflow-hidden shrink-0">
+
+            <div className="flex rounded border border-slate-200 overflow-hidden shrink-0">
               {(["dine-in", "takeout", "delivery"] as OrderType[]).map(t => (
                 <button
                   key={t}
                   onClick={() => setOrderType(t)}
                   className={cn(
-                    "px-3 py-1.5 text-xs font-medium transition-colors",
+                    "px-3 h-8 text-xs font-medium transition-colors",
                     orderType === t
-                      ? "bg-primary text-primary-foreground"
-                      : "hover:bg-muted"
+                      ? "bg-primary text-white"
+                      : "hover:bg-slate-50 text-slate-600"
                   )}
                 >
                   {ORDER_TYPE_LABELS[t]}
                 </button>
               ))}
             </div>
+
             {orderType === "dine-in" && (
               <Input
                 placeholder="رقم الطاولة"
                 value={tableNumber}
                 onChange={e => setTableNumber(e.target.value)}
-                className="w-28 text-center"
+                className="w-24 h-8 text-sm text-center"
               />
             )}
-            {/* Category filter */}
+
             <div className="flex gap-1 overflow-x-auto flex-1">
-              <Button
-                size="sm"
-                variant={selectedCategory === null ? "default" : "outline"}
+              <button
                 onClick={() => setSelectedCategory(null)}
-                className="shrink-0"
+                className={cn(
+                  "shrink-0 px-3 h-8 text-xs rounded border font-medium transition-colors",
+                  selectedCategory === null
+                    ? "bg-primary text-white border-primary"
+                    : "border-slate-200 hover:border-primary text-slate-600"
+                )}
               >
                 الكل
-              </Button>
+              </button>
               {categories.map(cat => (
-                <Button
+                <button
                   key={cat.id}
-                  size="sm"
-                  variant={selectedCategory === cat.id ? "default" : "outline"}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className="shrink-0"
-                  style={selectedCategory === cat.id && cat.color ? { backgroundColor: cat.color, borderColor: cat.color } : {}}
+                  className={cn(
+                    "shrink-0 px-3 h-8 text-xs rounded border font-medium transition-colors",
+                    selectedCategory === cat.id
+                      ? "text-white border-transparent"
+                      : "border-slate-200 hover:border-primary text-slate-600"
+                  )}
+                  style={
+                    selectedCategory === cat.id && cat.color
+                      ? { backgroundColor: cat.color, borderColor: cat.color }
+                      : {}
+                  }
                 >
                   {cat.name}
-                </Button>
+                </button>
               ))}
             </div>
           </div>
 
           {/* Product grid */}
-          <ScrollArea className="flex-1">
-            <div className="p-3 grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
+          <div className="flex-1 overflow-y-auto p-2 bg-slate-50">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
               {filteredProducts.map(prod => (
                 <button
                   key={prod.id}
                   onClick={() => addToCart(prod)}
-                  className={cn(
-                    "bg-card border border-border rounded-lg p-2 text-center hover:border-primary hover:bg-primary/5 transition-all cursor-pointer flex flex-col items-center gap-1 active:scale-95"
-                  )}
+                  className="bg-white border border-slate-200 rounded-lg p-2.5 text-center hover:border-primary hover:shadow-sm transition-all cursor-pointer flex flex-col items-center gap-1.5 active:scale-95 group"
                 >
-                  <span className="text-xs font-bold text-primary bg-primary/10 rounded px-1.5 py-0.5 w-full text-center">
+                  <span className="text-xs font-bold text-primary bg-primary/10 rounded-md px-2 py-0.5 w-full text-center group-hover:bg-primary group-hover:text-white transition-colors">
                     {prod.number}
                   </span>
-                  <span className="text-xs font-medium leading-tight text-center line-clamp-2">{prod.name}</span>
-                  <span className="text-sm font-bold text-amber-600">{prod.price.toLocaleString()}</span>
+                  <span className="text-xs font-semibold leading-snug text-center line-clamp-2 text-slate-800">{prod.name}</span>
+                  <span className="text-sm font-bold text-amber-600 tabular-nums">{prod.price.toLocaleString()}</span>
                   {prod.categoryName && (
-                    <span className="text-[10px] text-muted-foreground">{prod.categoryName}</span>
+                    <span className="text-[10px] text-slate-400 leading-none">{prod.categoryName}</span>
                   )}
                 </button>
               ))}
               {filteredProducts.length === 0 && (
-                <div className="col-span-full py-16 text-center text-muted-foreground">
-                  لا توجد منتجات
+                <div className="col-span-full py-20 text-center text-slate-400 text-sm">
+                  لا توجد منتجات في هذه الفئة
                 </div>
               )}
             </div>
-          </ScrollArea>
+          </div>
         </div>
 
-        {/* Left: Cart */}
-        <div className="w-80 flex flex-col bg-card border-r-0 shrink-0">
-          <div className="p-3 border-b border-border bg-primary text-primary-foreground flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5" />
-            <span className="font-bold">قائمة الطلب</span>
-            <Badge variant="secondary" className="text-xs">
-              {ORDER_TYPE_LABELS[orderType]}
-              {tableNumber ? ` - طاولة ${tableNumber}` : ""}
-            </Badge>
-            {cart.length > 0 && <Badge variant="outline" className="mr-auto border-primary-foreground/30 text-primary-foreground">{cart.length}</Badge>}
+        {/* LEFT: Cart panel */}
+        <div className="w-72 flex flex-col bg-white border-r border-slate-200 shrink-0">
+          {/* Cart header */}
+          <div className="h-12 bg-primary px-3 flex items-center gap-2 shrink-0">
+            <ShoppingCart className="w-4 h-4 text-white/80" />
+            <span className="font-bold text-white text-sm flex-1">قائمة الطلب</span>
+            {orderType !== "dine-in" && (
+              <Badge className="bg-white/20 text-white text-xs border-0">{ORDER_TYPE_LABELS[orderType]}</Badge>
+            )}
+            {tableNumber && (
+              <Badge className="bg-amber-400 text-white text-xs border-0">ط {tableNumber}</Badge>
+            )}
+            {cart.length > 0 && (
+              <span className="bg-white/20 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">{cart.length}</span>
+            )}
           </div>
 
-          <ScrollArea className="flex-1">
-            <div className="divide-y divide-border">
-              {cart.length === 0 && (
-                <div className="py-16 text-center text-muted-foreground text-sm">
-                  لم يتم إضافة أصناف بعد
+          {/* Cart items */}
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {cart.length === 0 && (
+              <div className="py-16 text-center text-slate-400 text-sm">
+                اضغط على منتج للإضافة
+              </div>
+            )}
+            {cart.map(item => (
+              <div key={item.product.id} className="px-3 py-2 flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-slate-800 truncate">{item.product.name}</p>
+                  <p className="text-xs text-amber-600 tabular-nums">
+                    {item.product.price.toLocaleString()} × {item.quantity} = {(item.product.price * item.quantity).toLocaleString()}
+                  </p>
                 </div>
-              )}
-              {cart.map(item => (
-                <div key={item.product.id} className="p-2 flex items-center gap-2">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{item.product.name}</p>
-                    <p className="text-xs text-amber-600">{item.product.price.toLocaleString()} × {item.quantity} = {(item.product.price * item.quantity).toLocaleString()}</p>
-                    {item.product.categoryName && (
-                      <p className="text-[10px] text-muted-foreground">{item.product.categoryName}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button onClick={() => changeQty(item.product.id, -1)} className="w-6 h-6 rounded bg-muted hover:bg-muted/80 flex items-center justify-center">
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-6 text-center text-sm font-bold">{item.quantity}</span>
-                    <button onClick={() => changeQty(item.product.id, 1)} className="w-6 h-6 rounded bg-muted hover:bg-muted/80 flex items-center justify-center">
-                      <Plus className="w-3 h-3" />
-                    </button>
-                    <button onClick={() => removeFromCart(item.product.id)} className="w-6 h-6 rounded text-destructive hover:bg-destructive/10 flex items-center justify-center">
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    onClick={() => changeQty(item.product.id, -1)}
+                    className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600"
+                  >
+                    <Minus className="w-2.5 h-2.5" />
+                  </button>
+                  <span className="w-7 text-center text-xs font-bold text-slate-800">{item.quantity}</span>
+                  <button
+                    onClick={() => changeQty(item.product.id, 1)}
+                    className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600"
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    onClick={() => removeFromCart(item.product.id)}
+                    className="w-5 h-5 rounded hover:bg-red-50 flex items-center justify-center text-red-400 hover:text-red-600 mr-0.5"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
                 </div>
-              ))}
-            </div>
-          </ScrollArea>
+              </div>
+            ))}
+          </div>
 
-          {/* Note input */}
+          {/* Note */}
           {cart.length > 0 && (
             <div className="px-3 pb-2">
               <Input
                 placeholder="ملاحظة على الطلب..."
                 value={note}
                 onChange={e => setNote(e.target.value)}
-                className="h-8 text-xs"
+                className="h-8 text-xs border-slate-200"
               />
             </div>
           )}
 
           {/* Totals */}
-          <div className="border-t border-border p-3 space-y-2 bg-muted/30">
-            <div className="flex justify-between text-sm">
+          <div className="border-t border-slate-200 p-3 space-y-1.5 bg-slate-50 shrink-0">
+            <div className="flex justify-between text-xs text-slate-600">
               <span>المجموع</span>
-              <span>{subtotal.toLocaleString()} {currency}</span>
+              <span className="tabular-nums">{subtotal.toLocaleString()} {currency}</span>
             </div>
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center justify-between text-xs text-slate-600">
               <span>خصم</span>
               <Input
                 type="number"
                 value={discount}
                 onChange={e => setDiscount(Number(e.target.value))}
-                className="w-24 h-7 text-sm text-center"
+                className="w-20 h-6 text-xs text-center border-slate-200"
                 min={0}
               />
             </div>
-            <div className="flex justify-between text-sm">
+            <div className="flex justify-between text-xs text-slate-600">
               <span>ضريبة ({taxRate}%)</span>
-              <span>{taxAmt.toFixed(2)} {currency}</span>
+              <span className="tabular-nums">{taxAmt.toFixed(2)} {currency}</span>
             </div>
-            <div className="flex justify-between font-bold text-base border-t pt-2">
+            <div className="flex justify-between font-bold text-sm border-t border-slate-200 pt-1.5">
               <span>الإجمالي</span>
-              <span className="text-amber-600">{total.toFixed(2)} {currency}</span>
+              <span className="text-amber-600 tabular-nums">{total.toFixed(2)} {currency}</span>
             </div>
 
-            <div className="flex gap-1 pt-1">
+            {/* Payment method */}
+            <div className="flex gap-1 pt-0.5">
               {(["cash", "card", "mixed"] as const).map(m => (
                 <button
                   key={m}
                   onClick={() => setPaymentMethod(m)}
                   className={cn(
-                    "flex-1 py-1 text-xs rounded border transition-colors",
+                    "flex-1 py-1 text-xs rounded border transition-colors font-medium",
                     paymentMethod === m
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "border-border hover:border-primary"
+                      ? "bg-primary text-white border-primary"
+                      : "border-slate-200 hover:border-primary text-slate-600"
                   )}
                 >
                   {m === "cash" ? "نقداً" : m === "card" ? "شبكة" : "مختلط"}
@@ -452,18 +556,16 @@ export default function Pos() {
               ))}
             </div>
 
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="flex-none"
+            <div className="flex gap-2 pt-1">
+              <button
                 onClick={() => setCart([])}
                 disabled={cart.length === 0}
+                className="px-3 h-9 text-xs rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 transition-colors"
               >
                 مسح
-              </Button>
+              </button>
               <Button
-                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold"
+                className="flex-1 h-9 bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm"
                 disabled={cart.length === 0 || createOrderMutation.isPending}
                 onClick={handlePay}
               >
@@ -481,33 +583,38 @@ export default function Pos() {
             <DialogTitle>تأكيد الدفع</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="flex justify-between font-bold text-lg">
-              <span>المبلغ المطلوب:</span>
-              <span className="text-amber-600">{total.toFixed(2)} {currency}</span>
+            <div className="flex justify-between font-bold text-lg bg-amber-50 rounded-lg p-3 border border-amber-200">
+              <span>المبلغ المطلوب</span>
+              <span className="text-amber-600 tabular-nums">{total.toFixed(2)} {currency}</span>
             </div>
             {(paymentMethod === "cash" || paymentMethod === "mixed") && (
               <div className="space-y-1">
-                <label className="text-sm text-muted-foreground">المبلغ المدفوع نقداً</label>
+                <label className="text-sm text-slate-500">المبلغ المدفوع نقداً</label>
                 <Input
                   type="number"
                   value={cashGiven}
                   onChange={e => setCashGiven(e.target.value)}
                   placeholder="0"
-                  className="text-center text-lg font-bold"
+                  className="text-center text-xl font-bold h-12"
                   dir="ltr"
                   autoFocus
                 />
                 {parseFloat(cashGiven) >= total && (
-                  <p className="text-green-600 font-bold text-sm">
-                    الباقي: {(parseFloat(cashGiven) - total).toFixed(2)} {currency}
-                  </p>
+                  <div className="flex justify-between text-sm font-bold bg-green-50 rounded p-2 text-green-700">
+                    <span>الباقي</span>
+                    <span className="tabular-nums">{change.toFixed(2)} {currency}</span>
+                  </div>
                 )}
               </div>
             )}
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowPayDialog(false)}>إلغاء</Button>
-            <Button onClick={confirmPay} disabled={createOrderMutation.isPending} className="bg-green-600 hover:bg-green-700">
+            <Button
+              onClick={confirmPay}
+              disabled={createOrderMutation.isPending}
+              className="bg-green-600 hover:bg-green-700"
+            >
               تأكيد الدفع
             </Button>
           </DialogFooter>
@@ -516,173 +623,50 @@ export default function Pos() {
 
       {/* Receipt Dialog */}
       <Dialog open={showReceipt} onOpenChange={setShowReceipt}>
-        <DialogContent dir="rtl" className="max-w-lg max-h-[90vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Printer className="w-5 h-5" />
-              تمت العملية - الفاتورة
+        <DialogContent dir="rtl" className="max-w-md max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-4 py-3 border-b shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-sm">
+              <Printer className="w-4 h-4 text-green-600" />
+              <span>تمت العملية</span>
+              {lastOrder && (
+                <Badge variant="outline" className="text-xs mr-auto">{lastOrder.invoiceNumber}</Badge>
+              )}
             </DialogTitle>
           </DialogHeader>
 
-          <ScrollArea className="flex-1 -mx-2 px-2">
+          <ScrollArea className="flex-1 px-4 py-3">
             {lastOrder && (
-              <div className="space-y-4" id="receipt-print">
-                {/* Master Receipt */}
-                <div className="border rounded-lg p-4 bg-muted/30">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-sm">الفاتورة الرئيسية</h3>
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      {Array.from({ length: masterCopiesCount }).map((_, i) => (
-                        <Badge key={i} variant="outline" className="text-xs">
-                          {enabledCopies[i]?.label ?? `نسخة ${i + 1}`}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-sm">
-                    <div className="text-center border-b pb-3">
-                      <p className="font-bold text-lg">{settings?.businessName ?? "المطعم"}</p>
-                      {settings?.address && <p className="text-xs text-muted-foreground">{settings.address}</p>}
-                      {settings?.phone && <p className="text-xs text-muted-foreground">{settings.phone}</p>}
-                      {settings?.showOrderNumber !== false && (
-                        <p className="font-bold mt-1">فاتورة: {lastOrder.invoiceNumber}</p>
-                      )}
-                      {settings?.showDateTime !== false && (
-                        <p className="text-xs text-muted-foreground">{new Date(lastOrder.createdAt).toLocaleString("ar-SA")}</p>
-                      )}
-                      {settings?.showOrderType !== false && (
-                        <p className="text-xs font-medium mt-1">
-                          نوع الطلب: <span className="text-primary">{ORDER_TYPE_LABELS[lastOrder.orderType as OrderType ?? "dine-in"]}</span>
-                          {lastOrder.tableNumber && ` - طاولة: ${lastOrder.tableNumber}`}
-                        </p>
-                      )}
-                    </div>
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-right py-1">الصنف</th>
-                          <th className="text-center py-1">ك</th>
-                          <th className="text-left py-1">المجموع</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {lastOrder.items?.map((item, idx) => (
-                          <tr key={idx} className="border-b border-dashed">
-                            <td className="py-1">
-                              <div>{item.productName}</div>
-                              {item.categoryName && <div className="text-muted-foreground text-[10px]">{item.categoryName}</div>}
-                            </td>
-                            <td className="text-center">{item.quantity}</td>
-                            <td className="text-left">{item.total.toLocaleString()}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <div className="border-t pt-2 space-y-1">
-                      {settings?.showDiscount !== false && (lastOrder.discount ?? 0) > 0 && (
-                        <div className="flex justify-between"><span>خصم</span><span>-{(lastOrder.discount ?? 0).toFixed(2)}</span></div>
-                      )}
-                      {settings?.showTax !== false && (lastOrder.tax ?? 0) > 0 && (
-                        <div className="flex justify-between"><span>ضريبة ({taxRate}%)</span><span>{(lastOrder.tax ?? 0).toFixed(2)}</span></div>
-                      )}
-                      <div className="flex justify-between font-bold text-base">
-                        <span>الإجمالي</span>
-                        <span>{lastOrder.total.toFixed(2)} {currency}</span>
-                      </div>
-                    </div>
-                    {settings?.showCashier && (
-                      <p className="text-center text-xs border-t pt-2">الكاشير: {user?.name}</p>
-                    )}
-                    {settings?.showNotes !== false && lastOrder.note && (
-                      <p className="text-center text-xs text-muted-foreground">ملاحظة: {lastOrder.note}</p>
-                    )}
-                    {settings?.receiptMessage && (
-                      <p className="text-center text-xs text-muted-foreground">{settings.receiptMessage}</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Department Receipts */}
-                {deptGroups.length > 0 && (
-                  <div className="space-y-2">
-                    <Separator />
-                    <h3 className="font-bold text-sm text-muted-foreground">فواتير الأقسام ({deptGroups.length})</h3>
-                    {deptGroups.map(({ dept, items }) => (
-                      <div key={dept.id} className="border rounded-lg p-3 bg-blue-50 dark:bg-blue-950/20">
-                        <div className="flex items-center justify-between mb-2">
-                          <h4 className="font-bold text-sm text-blue-700 dark:text-blue-300">
-                            {dept.categoryName}
-                          </h4>
-                          <div className="flex items-center gap-2">
-                            {dept.printerName && (
-                              <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                <Printer className="w-3 h-3" />
-                                {dept.printerName}
-                              </span>
-                            )}
-                            <Badge variant="outline" className="text-xs">{dept.copies} نسخة</Badge>
-                          </div>
-                        </div>
-                        <div className="text-center mb-2 text-xs font-medium text-muted-foreground">
-                          فاتورة قسم {dept.categoryName} | {lastOrder.invoiceNumber}
-                        </div>
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-blue-200 dark:border-blue-800">
-                              <th className="text-right py-1">الصنف</th>
-                              <th className="text-center py-1">الكمية</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {items.map((item, idx) => (
-                              <tr key={idx} className="border-b border-dashed border-blue-200 dark:border-blue-800">
-                                <td className="py-1 font-medium">{item.productName}</td>
-                                <td className="text-center font-bold text-lg">{item.quantity}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {settings?.showOrderType !== false && (
-                          <p className="text-xs text-center mt-2 text-muted-foreground">
-                            {ORDER_TYPE_LABELS[lastOrder.orderType as OrderType ?? "dine-in"]}
-                            {lastOrder.tableNumber ? ` - طاولة ${lastOrder.tableNumber}` : ""}
-                          </p>
-                        )}
-                        {lastOrder.note && settings?.showNotes !== false && (
-                          <p className="text-xs text-center mt-1 text-muted-foreground">ملاحظة: {lastOrder.note}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ReceiptPreview
+                order={lastOrder}
+                settings={settings ?? undefined}
+                cashierName={user?.name}
+                masterCopiesCount={masterCopiesCount}
+                copyLabels={copyLabels}
+                deptGroups={deptGroups}
+              />
             )}
           </ScrollArea>
 
-          <DialogFooter className="gap-2 mt-2">
-            <Button variant="outline" onClick={() => setShowReceipt(false)}>إغلاق</Button>
-            {lastOrder && (
+          <div className="px-4 py-3 border-t shrink-0 flex gap-2 justify-between">
+            <Button variant="outline" size="sm" onClick={() => setShowReceipt(false)}>إغلاق</Button>
+            <div className="flex gap-2">
+              {lastOrder && (
+                <Button variant="outline" size="sm" onClick={handleReprint} className="gap-1.5">
+                  <Printer className="w-3.5 h-3.5" />
+                  إعادة طباعة
+                </Button>
+              )}
               <Button
-                variant="outline"
-                onClick={handleReprint}
-                className="gap-2"
+                size="sm"
+                onClick={() => { if (lastOrder) triggerDirectPrint(lastOrder); }}
+                className="gap-1.5"
               >
-                <ChevronDown className="w-4 h-4" />
-                إعادة طباعة
+                <Printer className="w-3.5 h-3.5" />
+                طباعة
+                {deptGroups.length > 0 && <span className="opacity-70">+ {deptGroups.length} قسم</span>}
               </Button>
-            )}
-            <Button
-              onClick={() => {
-                if (lastOrder) triggerPrint(lastOrder);
-              }}
-              className="gap-2"
-            >
-              <Printer className="w-4 h-4" />
-              طباعة ({masterCopiesCount} نسخة
-              {deptGroups.length > 0 ? ` + ${deptGroups.length} قسم` : ""})
-            </Button>
-          </DialogFooter>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -692,10 +676,8 @@ export default function Pos() {
           <DialogHeader>
             <DialogTitle>سبب إعادة الطباعة</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              يرجى إدخال سبب إعادة الطباعة. سيُسجَّل هذا في سجل الطباعة.
-            </p>
+          <div className="space-y-2">
+            <p className="text-sm text-slate-500">يرجى إدخال سبب إعادة الطباعة (سيُسجَّل في سجل الطباعة)</p>
             <Input
               value={reprintReason}
               onChange={e => setReprintReason(e.target.value)}
