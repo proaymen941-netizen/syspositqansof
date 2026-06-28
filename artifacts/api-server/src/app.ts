@@ -42,7 +42,8 @@ if (frontendDist) {
 
   app.get("*", (req, res) => {
     if (req.path.startsWith("/api")) {
-      return res.sendStatus(404);
+      res.sendStatus(404);
+      return;
     }
     res.sendFile(path.join(distPath, "index.html"));
   });
