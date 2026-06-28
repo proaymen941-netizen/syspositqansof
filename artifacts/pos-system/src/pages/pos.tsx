@@ -417,21 +417,21 @@ export default function Pos() {
           </div>
 
           {/* Product grid */}
-          <div className="flex-1 overflow-y-auto p-2 bg-slate-50">
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
+          <div className="flex-1 overflow-y-auto p-3 bg-slate-100">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3">
               {filteredProducts.map(prod => (
                 <button
                   key={prod.id}
                   onClick={() => addToCart(prod)}
-                  className="bg-white border border-slate-200 rounded-lg p-2.5 text-center hover:border-primary hover:shadow-sm transition-all cursor-pointer flex flex-col items-center gap-1.5 active:scale-95 group"
+                  className="bg-white border-2 border-slate-300 rounded-xl p-3 text-center hover:border-primary hover:shadow-lg hover:bg-primary/5 transition-all duration-150 cursor-pointer flex flex-col items-center gap-2 active:scale-95 group shadow-sm"
                 >
-                  <span className="text-xs font-bold text-primary bg-primary/10 rounded-md px-2 py-0.5 w-full text-center group-hover:bg-primary group-hover:text-white transition-colors">
+                  <span className="text-sm font-extrabold text-primary bg-primary/10 rounded-lg px-3 py-1 w-full text-center group-hover:bg-primary group-hover:text-white transition-colors">
                     {prod.number}
                   </span>
-                  <span className="text-xs font-semibold leading-snug text-center line-clamp-2 text-slate-800">{prod.name}</span>
-                  <span className="text-sm font-bold text-amber-600 tabular-nums">{prod.price.toLocaleString()}</span>
+                  <span className="text-sm font-bold leading-snug text-center line-clamp-2 text-slate-900 min-h-[2.5rem] flex items-center justify-center">{prod.name}</span>
+                  <span className="text-base font-extrabold text-amber-600 tabular-nums">{prod.price.toLocaleString()}</span>
                   {prod.categoryName && (
-                    <span className="text-[10px] text-slate-400 leading-none">{prod.categoryName}</span>
+                    <span className="text-[11px] font-medium text-slate-500 bg-slate-100 rounded-md px-2 py-0.5 leading-none">{prod.categoryName}</span>
                   )}
                 </button>
               ))}
