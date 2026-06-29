@@ -290,6 +290,8 @@ export interface Settings {
   autoPrintTrigger?: string;
   maxReprintCount?: number;
   masterCopiesCount?: number;
+  /** @nullable */
+  logoUrl?: string | null;
 }
 
 export interface SettingsInput {
@@ -320,6 +322,8 @@ export interface SettingsInput {
   autoPrintTrigger?: string;
   maxReprintCount?: number;
   masterCopiesCount?: number;
+  /** @nullable */
+  logoUrl?: string | null;
 }
 
 export interface SalesReportRow {

@@ -1193,6 +1193,8 @@ components:
           type: integer
         masterCopiesCount:
           type: integer
+        logoUrl:
+          type: ["string", "null"]
 
     SettingsInput:
       type: object
@@ -1243,6 +1245,8 @@ components:
           type: integer
         masterCopiesCount:
           type: integer
+        logoUrl:
+          type: ["string", "null"]
 
     SalesReportRow:
       type: object

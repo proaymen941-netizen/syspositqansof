@@ -39,6 +39,7 @@ function getSettingsObj() {
     autoPrintTrigger: map["autoPrintTrigger"] ?? "print_button",
     maxReprintCount: map["maxReprintCount"] ?? 3,
     masterCopiesCount: map["masterCopiesCount"] ?? 2,
+    logoUrl: map["logoUrl"] ?? null,
   };
 }
 

@@ -34,4 +34,6 @@ export interface Settings {
   autoPrintTrigger?: string;
   maxReprintCount?: number;
   masterCopiesCount?: number;
+  /** @nullable */
+  logoUrl?: string | null;
 }

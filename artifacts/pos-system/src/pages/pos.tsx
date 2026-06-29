@@ -378,6 +378,7 @@ export default function Pos() {
                 dept={activePrintSlot.dept}
                 items={activePrintSlot.items}
                 settings={settings ?? undefined}
+                cashierName={user?.name}
               />
             </div>
           )}

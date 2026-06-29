@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { AdminLayout } from "@/components/admin-layout";
 import {
   useGetSettings, useUpdateSettings, getGetSettingsQueryKey,
@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Save, Plus, Trash2, Pencil, Printer, Copy, Building2, Settings2 } from "lucide-react";
+import { Save, Plus, Trash2, Pencil, Printer, Copy, Building2, Settings2, Upload, X } from "lucide-react";
 
 // ─────────────────────────────────────────────
 // Main Settings Component
@@ -52,7 +52,9 @@ export default function Settings() {
     autoPrintTrigger: "print_button",
     maxReprintCount: 3,
     masterCopiesCount: 2,
+    logoUrl: null,
   });
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (settings) setForm({ ...form, ...settings });
@@ -141,6 +143,59 @@ export default function Settings() {
                     max={100}
                   />
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>شعار المطعم</CardTitle>
+                <CardDescription>يظهر في الفاتورة الرئيسية عند تفعيل "إظهار شعار المطعم"</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 500 * 1024) {
+                      toast({ variant: "destructive", title: "حجم الصورة كبير", description: "يرجى اختيار صورة أصغر من 500KB" });
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = ev => setField("logoUrl", ev.target?.result as string ?? null);
+                    reader.readAsDataURL(file);
+                  }}
+                />
+                {form.logoUrl ? (
+                  <div className="flex items-center gap-4">
+                    <div className="border rounded-lg p-2 bg-white flex items-center justify-center w-32 h-20">
+                      <img src={form.logoUrl as string} alt="الشعار" className="max-w-full max-h-full object-contain" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Button variant="outline" size="sm" onClick={() => logoInputRef.current?.click()} className="gap-2">
+                        <Upload className="w-3.5 h-3.5" />
+                        تغيير الشعار
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setField("logoUrl", null)} className="gap-2 text-red-600 hover:text-red-700">
+                        <X className="w-3.5 h-3.5" />
+                        حذف الشعار
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="w-full border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 hover:bg-muted/30 transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-sm font-medium">انقر لرفع شعار المطعم</p>
+                    <p className="text-xs text-muted-foreground mt-1">PNG، JPG — الحد الأقصى 500KB</p>
+                  </button>
+                )}
               </CardContent>
             </Card>
 

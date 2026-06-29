@@ -17,6 +17,7 @@ interface ReceiptSettings {
   currency?: string;
   receiptMessage?: string | null;
   printLogo?: boolean;
+  logoUrl?: string | null;
   showCashier?: boolean;
   showCustomer?: boolean;
   showOrderNumber?: boolean;
@@ -86,6 +87,11 @@ export function MasterReceiptSlip({
     <div className="receipt-slip" dir="rtl">
       <div className="receipt-header">
         <div className="receipt-business-name">{settings?.businessName ?? "المطعم"}</div>
+        {settings?.printLogo && settings?.logoUrl && (
+          <div className="receipt-logo-wrap">
+            <img src={settings.logoUrl} alt="شعار المطعم" className="receipt-logo" />
+          </div>
+        )}
         {copyLabel && <div className="receipt-copy-label">{copyLabel}</div>}
         {settings?.address && <div className="receipt-sub">{settings.address}</div>}
         {settings?.phone && <div className="receipt-sub">{settings.phone}</div>}
@@ -192,44 +198,58 @@ export function DeptReceiptSlip({
   dept,
   items,
   settings,
+  cashierName,
 }: {
   order: Order;
   dept: DeptGroup["dept"];
   items: DeptGroup["items"];
   settings?: ReceiptSettings;
+  cashierName?: string;
 }) {
   const { date, time } = formatDate(order.createdAt);
   const orderTypeLabel = ORDER_TYPE_LABELS[order.orderType ?? "dine-in"] ?? "محلي";
+  const currency = settings?.currency ?? "ريال";
+  const deptTotal = items.reduce((s, i) => s + (i.unitPrice ?? 0) * i.quantity, 0);
 
   return (
     <div className="receipt-slip receipt-dept-slip" dir="rtl">
 
-      {/* ── اسم القسم — بارز وكبير ── */}
-      <div className="dept-slip-category-bar">
-        {dept.categoryName}
+      {/* ── السطر العلوي: اسم التصنيف بارز ── */}
+      <div className="dept-slip-category-bar">{dept.categoryName}</div>
+
+      {/* ── صف: نوع الطلب | رقم الطلب الكبير | أمر صرف ── */}
+      <div className="dept-slip-top-row">
+        <span className="dept-slip-order-type">{orderTypeLabel}</span>
+        <span className="dept-slip-big-num">{order.invoiceNumber}</span>
+        <span className="dept-slip-amr">أمر صرف</span>
       </div>
 
-      {/* ── معلومات الطلب ── */}
-      <div className="dept-slip-meta">
-        <div className="dept-slip-order-num">{order.invoiceNumber}</div>
-        <div className="dept-slip-meta-row">
-          <span className="dept-slip-badge">{orderTypeLabel}</span>
-          {order.tableNumber && (
-            <span className="dept-slip-badge">طاولة {order.tableNumber}</span>
-          )}
-          <span className="dept-slip-time">{time} — {date}</span>
-        </div>
+      {/* ── صف: الوقت والتاريخ والطاولة ── */}
+      <div className="dept-slip-info-row">
+        <span className="dept-slip-info-time">{time}</span>
+        <span className="dept-slip-info-date">{date}</span>
+        {order.tableNumber && (
+          <span className="dept-slip-info-table">ط {order.tableNumber}</span>
+        )}
       </div>
 
       <div className="receipt-divider-solid" />
 
-      {/* ── الأصناف — خط عريض وكمية كبيرة ── */}
+      {/* ── الأصناف: اسم | الكمية | السعر ── */}
       <table className="dept-slip-table">
+        <thead>
+          <tr className="dept-slip-th-row">
+            <th className="dept-slip-th-name">الصنف</th>
+            <th className="dept-slip-th-qty">الكمية</th>
+            <th className="dept-slip-th-price">السعر</th>
+          </tr>
+        </thead>
         <tbody>
           {items.map((item, idx) => (
             <tr key={idx} className="dept-slip-item-row">
               <td className="dept-slip-item-name">{item.productName}</td>
-              <td className="dept-slip-item-qty">× {item.quantity}</td>
+              <td className="dept-slip-item-qty">{item.quantity}</td>
+              <td className="dept-slip-item-price">{(item.unitPrice ?? 0).toLocaleString()}</td>
             </tr>
           ))}
         </tbody>
@@ -237,16 +257,24 @@ export function DeptReceiptSlip({
 
       <div className="receipt-divider-solid" />
 
-      {/* ── ملاحظات ── */}
+      {/* ── الإجمالي ── */}
+      <div className="dept-slip-total-row">
+        <span className="dept-slip-total-label">الإجمـالـي:</span>
+        <span className="dept-slip-total-val">{deptTotal.toLocaleString()} {currency}</span>
+      </div>
+
+      {/* ── ملاحظات الطلب ── */}
       {order.note && settings?.showNotes !== false && (
         <div className="dept-slip-notes">
-          <span className="dept-slip-notes-label">⚠ ملاحظة: </span>
-          {order.note}
+          <span className="dept-slip-notes-label">ملاحظات الطلب</span>
+          <div>{order.note}</div>
         </div>
       )}
 
-      {/* ── اسم المطعم بخط صغير في الأسفل ── */}
-      <div className="dept-slip-footer">{settings?.businessName ?? "المطعم"}</div>
+      {/* ── اسم الكاشير ── */}
+      {cashierName && (
+        <div className="dept-slip-cashier">اسم الكاشير: {cashierName}</div>
+      )}
     </div>
   );
 }

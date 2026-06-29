@@ -463,6 +463,19 @@
   margin: 2px 0;
 }
 
+/* ─── Logo in main receipt ──────────────────────── */
+.receipt-logo-wrap {
+  text-align: center;
+  margin: 3px 0 4px;
+}
+
+.receipt-logo {
+  max-width: 60mm;
+  max-height: 24mm;
+  object-fit: contain;
+  display: inline-block;
+}
+
 /* ─── Dept / Kitchen Slip Styles ───────────────── */
 .dept-slip-category-bar {
   background: #000;
@@ -471,89 +484,160 @@
   font-size: 20px;
   font-weight: 900;
   letter-spacing: 0.5px;
-  padding: 6px 4px;
-  margin-bottom: 0;
+  padding: 5px 4px;
 }
 
-.dept-slip-meta {
-  padding: 4px 0 2px;
-  text-align: center;
+/* صف: نوع الطلب | رقم الطلب الكبير | أمر صرف */
+.dept-slip-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 2px;
+  border-bottom: 1px dashed #999;
 }
 
-.dept-slip-order-num {
-  font-size: 16px;
+.dept-slip-order-type {
+  font-size: 13px;
+  font-weight: bold;
+  min-width: 40px;
+}
+
+.dept-slip-big-num {
+  font-size: 28px;
   font-weight: 900;
   text-align: center;
-  margin-bottom: 3px;
+  line-height: 1;
 }
 
-.dept-slip-meta-row {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 2px;
-}
-
-.dept-slip-badge {
-  background: #000;
-  color: #fff;
+.dept-slip-amr {
   font-size: 11px;
-  font-weight: bold;
-  padding: 1px 6px;
-  border-radius: 3px;
+  color: #444;
+  min-width: 50px;
+  text-align: left;
 }
 
-.dept-slip-time {
+/* صف: الوقت | التاريخ | الطاولة */
+.dept-slip-info-row {
+  display: flex;
+  justify-content: space-between;
   font-size: 10px;
   color: #333;
+  padding: 2px 2px 3px;
 }
 
+.dept-slip-info-time { white-space: nowrap; }
+.dept-slip-info-date { white-space: nowrap; }
+
+.dept-slip-info-table {
+  font-weight: bold;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* جدول الأصناف */
 .dept-slip-table {
   width: 100%;
   border-collapse: collapse;
-  margin: 4px 0;
+  margin: 2px 0;
+}
+
+.dept-slip-th-row {
+  border-bottom: 1px solid #000;
+}
+
+.dept-slip-th-name {
+  text-align: right;
+  font-size: 11px;
+  padding: 2px 2px;
+  font-weight: bold;
+}
+
+.dept-slip-th-qty {
+  text-align: center;
+  font-size: 11px;
+  padding: 2px 0;
+  font-weight: bold;
+  width: 40px;
+}
+
+.dept-slip-th-price {
+  text-align: left;
+  font-size: 11px;
+  padding: 2px 2px;
+  font-weight: bold;
+  width: 55px;
 }
 
 .dept-slip-item-row {
-  border-bottom: 1px dashed #bbb;
+  border-bottom: 1px dashed #ccc;
 }
 
 .dept-slip-item-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: bold;
-  padding: 5px 2px;
+  padding: 4px 2px;
   text-align: right;
 }
 
 .dept-slip-item-qty {
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 900;
-  text-align: left;
-  padding: 5px 2px;
-  white-space: nowrap;
-  width: 52px;
+  text-align: center;
+  padding: 4px 0;
+  width: 40px;
 }
 
-.dept-slip-notes {
+.dept-slip-item-price {
   font-size: 12px;
-  font-weight: bold;
+  text-align: left;
   padding: 4px 2px;
-  margin-top: 3px;
+  width: 55px;
+  font-family: monospace;
+}
+
+/* الإجمالي */
+.dept-slip-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 900;
+  padding: 4px 2px;
+  margin-top: 2px;
+}
+
+.dept-slip-total-label { }
+
+.dept-slip-total-val {
+  font-family: monospace;
+  font-size: 16px;
+}
+
+/* الملاحظات */
+.dept-slip-notes {
+  border: 1px solid #ccc;
+  border-radius: 2px;
+  padding: 3px 4px;
+  margin: 4px 0;
+  font-size: 11px;
 }
 
 .dept-slip-notes-label {
-  font-weight: 900;
+  font-size: 9px;
+  font-weight: bold;
+  color: #555;
+  display: block;
+  margin-bottom: 1px;
 }
 
-.dept-slip-footer {
+/* اسم الكاشير */
+.dept-slip-cashier {
   text-align: center;
-  font-size: 10px;
-  color: #888;
-  margin-top: 6px;
+  font-size: 11px;
+  margin-top: 4px;
   padding-top: 4px;
   border-top: 1px dashed #ccc;
+  color: #333;
 }
 
 /* ─── Receipt Preview (on-screen in dialog) ─────── */

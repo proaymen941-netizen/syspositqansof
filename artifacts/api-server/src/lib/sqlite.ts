@@ -233,6 +233,7 @@ function seedData() {
     ["autoPrintTrigger", "print_button"],
     ["maxReprintCount", "3"],
     ["masterCopiesCount", "2"],
+    ["logoUrl", ""],
   ];
   const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)");
   for (const [key, value] of defaultSettings) {

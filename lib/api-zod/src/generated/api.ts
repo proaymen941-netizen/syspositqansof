@@ -565,7 +565,8 @@ export const GetSettingsResponse = zod.object({
   "showNotes": zod.boolean().optional(),
   "autoPrintTrigger": zod.string().optional(),
   "maxReprintCount": zod.number().optional(),
-  "masterCopiesCount": zod.number().optional()
+  "masterCopiesCount": zod.number().optional(),
+  "logoUrl": zod.string().nullish()
 })
 
 
@@ -595,7 +596,8 @@ export const UpdateSettingsBody = zod.object({
   "showNotes": zod.boolean().optional(),
   "autoPrintTrigger": zod.string().optional(),
   "maxReprintCount": zod.number().optional(),
-  "masterCopiesCount": zod.number().optional()
+  "masterCopiesCount": zod.number().optional(),
+  "logoUrl": zod.string().nullish()
 })
 
 export const UpdateSettingsResponse = zod.object({
@@ -621,7 +623,8 @@ export const UpdateSettingsResponse = zod.object({
   "showNotes": zod.boolean().optional(),
   "autoPrintTrigger": zod.string().optional(),
   "maxReprintCount": zod.number().optional(),
-  "masterCopiesCount": zod.number().optional()
+  "masterCopiesCount": zod.number().optional(),
+  "logoUrl": zod.string().nullish()
 })
 
 
