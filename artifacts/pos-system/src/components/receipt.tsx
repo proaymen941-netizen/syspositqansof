@@ -203,55 +203,50 @@ export function DeptReceiptSlip({
 
   return (
     <div className="receipt-slip receipt-dept-slip" dir="rtl">
-      <div className="receipt-header">
-        <div className="receipt-business-name">{settings?.businessName ?? "المطعم"}</div>
-        <div className="receipt-dept-title">قسم: {dept.categoryName}</div>
+
+      {/* ── اسم القسم — بارز وكبير ── */}
+      <div className="dept-slip-category-bar">
+        {dept.categoryName}
       </div>
 
-      <div className="receipt-divider-dots" />
-
-      <div className="receipt-invoice-title">
-        <span className="receipt-invoice-title-text">فاتورة قسم</span>
-      </div>
-      <div className="receipt-invoice-number">{order.invoiceNumber}</div>
-
-      <div className="receipt-divider-dots" />
-
-      <div className="receipt-meta-row">
-        {order.tableNumber && <span>ط {order.tableNumber}</span>}
-        <span>{date}</span>
-        <span>{time}</span>
-      </div>
-
-      <div className="receipt-meta-row">
-        <span>{orderTypeLabel}</span>
+      {/* ── معلومات الطلب ── */}
+      <div className="dept-slip-meta">
+        <div className="dept-slip-order-num">{order.invoiceNumber}</div>
+        <div className="dept-slip-meta-row">
+          <span className="dept-slip-badge">{orderTypeLabel}</span>
+          {order.tableNumber && (
+            <span className="dept-slip-badge">طاولة {order.tableNumber}</span>
+          )}
+          <span className="dept-slip-time">{time} — {date}</span>
+        </div>
       </div>
 
       <div className="receipt-divider-solid" />
 
-      <table className="receipt-table receipt-table-dept">
-        <thead>
-          <tr>
-            <th className="receipt-th-item">الصنف</th>
-            <th className="receipt-th-qty">الكمية</th>
-          </tr>
-        </thead>
+      {/* ── الأصناف — خط عريض وكمية كبيرة ── */}
+      <table className="dept-slip-table">
         <tbody>
           {items.map((item, idx) => (
-            <tr key={idx}>
-              <td className="receipt-td-item">{item.productName}</td>
-              <td className="receipt-td-qty-big">{item.quantity}</td>
+            <tr key={idx} className="dept-slip-item-row">
+              <td className="dept-slip-item-name">{item.productName}</td>
+              <td className="dept-slip-item-qty">× {item.quantity}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
+      <div className="receipt-divider-solid" />
+
+      {/* ── ملاحظات ── */}
       {order.note && settings?.showNotes !== false && (
-        <div className="receipt-notes-box">
-          <div className="receipt-notes-label">ملاحظات الطلب</div>
-          <div className="receipt-notes-text">{order.note}</div>
+        <div className="dept-slip-notes">
+          <span className="dept-slip-notes-label">⚠ ملاحظة: </span>
+          {order.note}
         </div>
       )}
+
+      {/* ── اسم المطعم بخط صغير في الأسفل ── */}
+      <div className="dept-slip-footer">{settings?.businessName ?? "المطعم"}</div>
     </div>
   );
 }
