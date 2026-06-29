@@ -4,7 +4,7 @@ import App from "./App";
 import "./index.css";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
-setBaseUrl(import.meta.env.PROD ? "" : "http://localhost:8080");
+setBaseUrl("");
 
 setAuthTokenGetter(() => {
   return localStorage.getItem("pos_token");
