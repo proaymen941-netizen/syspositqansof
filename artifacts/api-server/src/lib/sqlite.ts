@@ -230,9 +230,9 @@ function seedData() {
     ["showTax", "true"],
     ["showDiscount", "true"],
     ["showNotes", "true"],
-    ["autoPrintTrigger", "print_button"],
+    ["autoPrintTrigger", "after_payment"],
     ["maxReprintCount", "3"],
-    ["masterCopiesCount", "2"],
+    ["masterCopiesCount", "1"],
     ["logoUrl", ""],
   ];
   const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)");
