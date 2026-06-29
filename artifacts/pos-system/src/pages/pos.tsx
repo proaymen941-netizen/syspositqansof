@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { PosLayout } from "@/components/pos-layout";
 import {
   useGetProducts, useGetCategories, useCreateOrder, useGetSettings,
@@ -15,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useToast } from "@/hooks/use-toast";
 import { Trash2, Plus, Minus, Printer, ShoppingCart, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ReceiptPreview, ReceiptPrintArea } from "@/components/receipt";
+import { ReceiptPreview, MasterReceiptSlip, DeptReceiptSlip } from "@/components/receipt";
 
 type CartItem = {
   product: Product;
@@ -23,6 +24,11 @@ type CartItem = {
 };
 
 type OrderType = "dine-in" | "takeout" | "delivery";
+
+type PrintSlot =
+  | { type: "master"; copyLabel: string }
+  | { type: "dept"; dept: any; items: any[] }
+  | null;
 
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   "dine-in": "محلي",
@@ -120,6 +126,7 @@ export default function Pos() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [reprintReason, setReprintReason] = useState("");
   const [showReprintDialog, setShowReprintDialog] = useState(false);
+  const [activePrintSlot, setActivePrintSlot] = useState<PrintSlot>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
 
   const taxRate = settings?.taxRate ?? 15;
@@ -186,19 +193,29 @@ export default function Pos() {
     }).filter(g => g.items.length > 0);
   };
 
-  const triggerBrowserPrint = () => {
-    window.print();
-  };
+  const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+  const PRINT_DELAY_MS = 2000;
 
   const triggerDirectPrint = async (order: Order, isReprint = false, reprintReasonText?: string) => {
     const enabledCopies = receiptCopies.filter(c => c.enabled);
     const copiesCount = settings?.masterCopiesCount ?? 2;
-    const cashierName = user?.name ?? "";
+    const deptGroups = getDeptGroups(order);
 
+    // Build an ordered queue of print jobs
+    type PrintJob =
+      | { kind: "browser-master"; copyLabel: string; logData: any }
+      | { kind: "browser-dept"; dept: any; items: any[]; logData: any }
+      | { kind: "direct-dept"; dept: any; items: any[]; logData: any };
+
+    const queue: PrintJob[] = [];
+
+    // Master copies
     for (let i = 0; i < copiesCount; i++) {
       const copyLabel = enabledCopies[i]?.label ?? `نسخة ${i + 1}`;
-      createPrintLog.mutate({
-        data: {
+      queue.push({
+        kind: "browser-master",
+        copyLabel,
+        logData: {
           orderId: order.id,
           invoiceNumber: order.invoiceNumber,
           receiptType: isReprint ? "reprint" : "master",
@@ -208,50 +225,65 @@ export default function Pos() {
           status: "success",
           reprintReason: isReprint ? (reprintReasonText ?? "إعادة طباعة") : null,
           reprintCount: isReprint ? 1 : 0,
-        }
+        },
       });
     }
 
-    const enabledDepts = deptConfigs.filter(d => d.enabled).sort((a, b) => a.printOrder - b.printOrder);
-    const deptGroups = getDeptGroups(order);
-
-    for (const dept of enabledDepts) {
-      const deptItems = order.items?.filter(item => item.categoryId === dept.categoryId) ?? [];
-      if (!deptItems.length) continue;
-
-      createPrintLog.mutate({
-        data: {
-          orderId: order.id,
-          invoiceNumber: order.invoiceNumber,
-          receiptType: "department",
-          departmentName: dept.categoryName ?? "قسم",
-          printerName: dept.printerName ?? null,
-          copies: dept.copies,
-          status: "success",
-          reprintCount: 0,
+    // Department slips
+    for (const { dept, items } of deptGroups) {
+      if (!items.length) continue;
+      const logData = {
+        orderId: order.id,
+        invoiceNumber: order.invoiceNumber,
+        receiptType: "department" as const,
+        departmentName: dept.categoryName ?? "قسم",
+        printerName: dept.printerName ?? null,
+        copies: dept.copies,
+        status: "success" as const,
+        reprintCount: 0,
+      };
+      for (let c = 0; c < dept.copies; c++) {
+        if (dept.printerName) {
+          queue.push({ kind: "direct-dept", dept, items, logData });
+        } else {
+          queue.push({ kind: "browser-dept", dept, items, logData });
         }
-      });
-
-      if (dept.printerName) {
-        const content = generateDeptReceiptText(order, dept, deptItems, settings);
-        printReceiptDirect.mutate({
-          data: { printerName: dept.printerName, content, copies: dept.copies }
-        }, {
-          onSuccess: (res) => {
-            if (!res.ok) {
-              toast({ variant: "destructive", title: `فشل طباعة قسم ${dept.categoryName}: ${res.message ?? ""}` });
-            }
-          }
-        });
       }
     }
 
-    const hasDeptDirectPrint = deptGroups.some(g => g.dept.printerName);
-    if (!hasDeptDirectPrint || copiesCount > 0) {
-      setTimeout(() => triggerBrowserPrint(), 300);
-    } else {
-      setTimeout(() => triggerBrowserPrint(), 300);
+    // Execute jobs sequentially with delays between each
+    for (let i = 0; i < queue.length; i++) {
+      const job = queue[i];
+      createPrintLog.mutate({ data: job.logData });
+
+      if (job.kind === "browser-master") {
+        flushSync(() => setActivePrintSlot({ type: "master", copyLabel: job.copyLabel }));
+        window.print();
+      } else if (job.kind === "browser-dept") {
+        flushSync(() => setActivePrintSlot({ type: "dept", dept: job.dept, items: job.items }));
+        window.print();
+      } else if (job.kind === "direct-dept") {
+        const content = generateDeptReceiptText(order, job.dept, job.items, settings);
+        await new Promise<void>(resolve => {
+          printReceiptDirect.mutate(
+            { data: { printerName: job.dept.printerName, content, copies: 1 } },
+            {
+              onSuccess: (res) => {
+                if (!res.ok) toast({ variant: "destructive", title: `فشل طباعة قسم ${job.dept.categoryName}: ${res.message ?? ""}` });
+                resolve();
+              },
+              onError: () => resolve(),
+            }
+          );
+        });
+      }
+
+      if (i < queue.length - 1) {
+        await sleep(PRINT_DELAY_MS);
+      }
     }
+
+    setActivePrintSlot(null);
   };
 
   const confirmPay = () => {
@@ -326,19 +358,31 @@ export default function Pos() {
 
   return (
     <PosLayout>
-      {/* Hidden print area rendered outside dialog */}
-      {lastOrder && (
-        <div className="hidden-print-container">
-          <ReceiptPrintArea
-            order={lastOrder}
-            settings={settings ?? undefined}
-            cashierName={user?.name}
-            masterCopiesCount={masterCopiesCount}
-            copyLabels={copyLabels}
-            deptGroups={deptGroups}
-          />
+      {/* Hidden print area — renders ONE slot at a time for sequential printing */}
+      <div className="hidden-print-container">
+        <div id="receipt-print-area">
+          {activePrintSlot?.type === "master" && lastOrder && (
+            <div className="print-page">
+              <MasterReceiptSlip
+                order={lastOrder}
+                settings={settings ?? undefined}
+                cashierName={user?.name}
+                copyLabel={activePrintSlot.copyLabel}
+              />
+            </div>
+          )}
+          {activePrintSlot?.type === "dept" && lastOrder && (
+            <div className="print-page">
+              <DeptReceiptSlip
+                order={lastOrder}
+                dept={activePrintSlot.dept}
+                items={activePrintSlot.items}
+                settings={settings ?? undefined}
+              />
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       <div className="flex w-full h-full overflow-hidden" dir="rtl">
         {/* RIGHT: Products panel */}

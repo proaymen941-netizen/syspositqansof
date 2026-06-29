@@ -66,7 +66,7 @@ function formatDate(dateStr: string) {
   return { date: `${day}/${month}/${year}`, time: `${hours}:${mins}` };
 }
 
-function MasterReceiptSlip({
+export function MasterReceiptSlip({
   order,
   settings,
   cashierName,
@@ -187,7 +187,7 @@ function MasterReceiptSlip({
   );
 }
 
-function DeptReceiptSlip({
+export function DeptReceiptSlip({
   order,
   dept,
   items,
